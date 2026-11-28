@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Interval Timer</title>
+<meta name="theme-color" content="#0D0E1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Intervals">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --bg: #0D0E1A;
+    --card: #181A2C;
+    --stroke: rgba(255,255,255,0.06);
+    --dim: rgba(255,255,255,0.6);
+    --countdown-a: #F7B733; --countdown-b: #FC6A1A;
+    --work-a: #FF5F2E;      --work-b: #DD2476;
+    --rest-a: #2BC0E4;      --rest-b: #3F5EFB;
+    --cycleRest-a: #9D4EDD; --cycleRest-b: #4A00E0;
+    --done-a: #11B98E;      --done-b: #2FD86B;
+    --rounds-a: #FFB347;    --rounds-b: #FF7A3D;
+    --cycles-a: #C471ED;    --cycles-b: #7B5CFA;
+    --sound-a: #43E97B;     --sound-b: #38F9D7;
+    --font: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: #fff; font-family: var(--font); }
+  body { min-height: 100dvh; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  svg.i { width: 1em; height: 1em; display: block; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.f { fill: currentColor; stroke: none; }
+  .noselect { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Setup screen ---------- */
+  #setup { padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 120px); max-width: 560px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 34px; font-weight: 900; letter-spacing: -0.5px;
+       background: linear-gradient(90deg, var(--work-a), var(--work-b), var(--cycleRest-b), var(--cycleRest-a));
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .subtitle { color: var(--dim); font-weight: 600; margin-top: 2px; font-size: 15px; }
+  .chips { display: flex; gap: 10px; overflow-x: auto; padding: 14px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; text-align: left; padding: 9px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--stroke); }
+  .chip b { display: block; font-size: 15px; }
+  .chip small { font-size: 11px; opacity: .8; }
+  .chip.sel { background: linear-gradient(135deg, var(--work-a), var(--work-b)); border-color: transparent; }
+  .chip.add { border: 1.5px dashed rgba(255,255,255,.3); background: none; display: flex; align-items: center; gap: 6px; font-weight: 800; padding: 0 16px; }
+  .label { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; color: var(--dim); text-transform: uppercase; margin: 18px 4px 10px; }
+  .card { border-radius: 20px; background: var(--card); border: 1px solid var(--stroke); position: relative; overflow: hidden; margin-bottom: 12px; }
+  .card::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--a) 16%, transparent), transparent); pointer-events: none; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 14px; position: relative; }
+  .badge { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; font-size: 19px; background: linear-gradient(135deg, var(--a), var(--b)); }
+  .row .text { flex: 1; min-width: 0; }
+  .row .title { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--dim); text-transform: uppercase; }
+  .row .value { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .row .value.tap { text-decoration: underline dotted rgba(255,255,255,.3); text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  .row .caption { font-size: 11px; color: var(--dim); }
+  .step { width: 50px; height: 50px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 20px; transition: transform .15s, opacity .15s; }
+  .step.minus { background: rgba(255,255,255,.12); }
+  .step.plus { background: linear-gradient(135deg, var(--a), var(--b)); }
+  .step.down { transform: scale(.9); }
+  .step:disabled { opacity: .35; }
+  .card.off { opacity: .4; pointer-events: none; }
+  .toggle-row { display: flex; align-items: center; gap: 12px; padding: 14px; position: relative; }
+  .toggle-row + .toggle-row, .toggle-row + .row { border-top: 1px solid var(--stroke); }
+  .toggle-row .ic { font-size: 20px; color: var(--a); flex: none; }
+  .toggle-row .text { flex: 1; }
+  .toggle-row .text b { display: block; font-size: 16px; }
+  .toggle-row .text small { color: var(--dim); font-size: 12px; }
+  .switch { position: relative; width: 52px; height: 32px; flex: none; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; border-radius: 99px; background: rgba(255,255,255,.18); transition: background .2s; }
+  .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
+  .switch input:checked + span { background: var(--b); }
+  .switch input:checked + span::after { transform: translateX(20px); }
+
+  .startbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 30px 16px calc(env(safe-area-inset-bottom) + 10px);
+              background: linear-gradient(to bottom, transparent, var(--bg) 45%); pointer-events: none; }
+  #startBtn { pointer-events: auto; width: 100%; max-width: 528px; margin: 0 auto; height: 68px; border-radius: 999px; display: flex; align-items: center; gap: 12px; padding: 0 24px;
+              background: linear-gradient(90deg, var(--work-a), var(--work-b)); box-shadow: 0 8px 24px color-mix(in srgb, var(--work-b) 45%, transparent);
+              font-size: 22px; font-weight: 900; letter-spacing: 2px; }
+  #startBtn .total { margin-left: auto; text-align: right; letter-spacing: 0; line-height: 1; }
+  #startBtn .total small { display: block; font-size: 11px; opacity: .8; letter-spacing: 1px; margin-bottom: 3px; }
+  #startBtn .total span { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Modal ---------- */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
+  .sheet { background: #1E2036; width: 100%; max-width: 560px; border-radius: 24px 24px 0 0; padding: 20px 20px calc(env(safe-area-inset-bottom) + 20px); animation: up .25s ease-out; }
+  @keyframes up { from { transform: translateY(100%); } }
+  .sheet h3 { margin: 0 0 4px; font-size: 20px; }
+  .sheet p { margin: 0 0 14px; color: var(--dim); font-size: 14px; }
+  .sheet .pickers { display: flex; gap: 12px; margin: 10px 0 18px; }
+  .sheet select, .sheet input { flex: 1; width: 100%; font: inherit; font-size: 20px; font-weight: 700; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 14px; -webkit-appearance: none; appearance: none; }
+  .sheet input { margin-bottom: 18px; }
+  .sheet .btns { display: flex; gap: 12px; }
+  .sheet .btns button { flex: 1; height: 52px; border-radius: 999px; font-weight: 800; font-size: 17px; background: rgba(255,255,255,.12); }
+  .sheet .btns button.primary { background: linear-gradient(90deg, var(--work-a), var(--work-b)); }
+  .sheet .btns button.danger { background: #E5484D; }
+
+  /* ---------- Run screen ---------- */
+  #run { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+  .bg { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; }
+  .bg.countdown { background: linear-gradient(135deg, var(--countdown-a), var(--countdown-b)); }
+  .bg.work { background: linear-gradient(135deg, var(--work-a), var(--work-b)); }
+  .bg.rest { background: linear-gradient(135deg, var(--rest-a), var(--rest-b)); }
+  .bg.cycleRest { background: linear-gradient(135deg, var(--cycleRest-a), var(--cycleRest-b)); }
+  .bg.done { background: linear-gradient(135deg, var(--done-a), var(--done-b)); }
+  #run[data-kind="countdown"] .bg.countdown, #run[data-kind="work"] .bg.work, #run[data-kind="rest"] .bg.rest,
+  #run[data-kind="cycleRest"] .bg.cycleRest, #run[data-kind="done"] .bg.done { opacity: 1; }
+  .dim { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #run.paused .dim { opacity: .4; }
+  .runwrap { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; padding: calc(env(safe-area-inset-top) + 10px) 20px calc(env(safe-area-inset-bottom) + 20px); max-width: 560px; margin: 0 auto; }
+  .topbar { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+  .roundbtn { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.18); display: grid; place-items: center; font-size: 18px; }
+  .remaining { text-align: center; line-height: 1.1; }
+  .remaining small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 1.5px; opacity: .75; }
+  .remaining span { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .phase { margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: clamp(28px, 10vw, 42px); font-weight: 900; letter-spacing: 3px; text-shadow: 0 2px 8px rgba(0,0,0,.15); white-space: nowrap; }
+  .ringbox { position: relative; width: min(84vw, 44dvh, 360px); aspect-ratio: 1; margin: 18px 0; }
+  .ringbox svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ringbox circle { fill: none; stroke-width: 18; }
+  .ringbox .track { stroke: rgba(255,255,255,.2); }
+  .ringbox .prog { stroke: #fff; stroke-linecap: round; transition: stroke-dashoffset .1s linear; }
+  .time { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 3px 8px rgba(0,0,0,.15); letter-spacing: -1px; }
+  .time.pulse span { animation: pulse .5s ease-out; }
+  @keyframes pulse { 0% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .time span { display: inline-block; }
+  .pills { display: flex; gap: 10px; }
+  .pill { display: flex; align-items: baseline; gap: 8px; padding: 10px 18px; border-radius: 999px; background: rgba(255,255,255,.18); }
+  .pill small { font-size: 13px; font-weight: 800; letter-spacing: 1.2px; opacity: .8; }
+  .pill span { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .next { margin-top: auto; display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+  .next small { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; opacity: .75; }
+  .controls { display: flex; align-items: center; gap: 36px; margin-top: 20px; }
+  .ctl { width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; font-size: 22px; }
+  .ctl:active, .roundbtn:active { transform: scale(.92); }
+  #playBtn { width: 96px; height: 96px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 38px; box-shadow: 0 6px 16px rgba(0,0,0,.2); color: var(--accent, #DD2476); }
+  #playBtn:active { transform: scale(.95); }
+
+  .finished { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); max-width: 560px; margin: 0 auto; text-align: center; }
+  .finished .big { font-size: 110px; animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  .finished h2 { margin: 0; font-size: 44px; font-weight: 900; letter-spacing: 2px; line-height: 1.05; }
+  .finished .btns { margin-top: auto; width: 100%; display: flex; gap: 14px; }
+  .finished .btns button { flex: 1; height: 60px; border-radius: 999px; font-size: 20px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #againBtn { background: rgba(255,255,255,.22); }
+  #doneBtn { background: #fff; color: var(--done-a); }
+  .finished .spacer { margin-top: auto; }
+</style>
+</head>
+<body class="noselect">
+
+<!-- ================= SETUP ================= -->
+<main id="setup">
+  <h1>Interval Timer</h1>
+  <div class="subtitle" id="workoutName"></div>
+  <div class="chips" id="chips"></div>
+
+  <div class="label">Intervals</div>
+  <div id="rows-intervals"></div>
+
+  <div class="label">Cycles</div>
+  <div id="rows-cycles"></div>
+
+  <div class="label">Start &amp; Sounds</div>
+  <div class="card" style="--a: var(--countdown-a); --b: var(--countdown-b)">
+    <label class="toggle-row">
+      <span class="ic" data-icon="timer"></span>
+      <span class="text"><b>Countdown before start</b></span>
+      <span class="switch"><input type="checkbox" id="countdownToggle"><span></span></span>
+    </label>
+    <div class="row" id="countdownRow">
+      <div class="text"><div class="value" id="countdownValue" style="font-size:22px"></div></div>
+      <button class="step minus" data-step="countdownSeconds:-1" aria-label="Decrease countdown"></button>
+      <button class="step plus" data-step="countdownSeconds:1" aria-label="Increase countdown"></button>
+    </div>
+  </div>
+  <div class="card" style="--a: var(--sound-a); --b: var(--sound-b)">
+    <label class="toggle-row">
+      <span class="ic" data-icon="volume"></span>
+      <span class="text"><b>3-2-1 beeps</b><small>Before every work and rest change</small></span>
+      <span class="switch"><input type="checkbox" id="beepsToggle"><span></span></span>
+    </label>
+    <label class="toggle-row" style="--a: var(--sound-b)">
+      <span class="ic" data-icon="mic"></span>
+      <span class="text"><b>Voice announcements</b><small>“Work. Round 3 of 8”, “Rest”…</small></span>
+      <span class="switch"><input type="checkbox" id="voiceToggle"><span></span></span>
+    </label>
+  </div>
+
+  <div class="startbar">
+    <button id="startBtn">
+      <span data-icon="play" data-filled style="font-size:22px"></span>
+      START
+      <span class="total"><small>TOTAL</small><span id="totalTime"></span></span>
+    </button>
+  </div>
+</main>
+
+<!-- ================= RUN ================= -->
+<section id="run" hidden data-kind="countdown">
+  <div class="bg countdown"></div><div class="bg work"></div><div class="bg rest"></div><div class="bg cycleRest"></div><div class="bg done"></div>
+  <div class="dim"></div>
+
+  <div class="runwrap" id="runView">
+    <div class="topbar">
+      <button class="roundbtn" id="closeBtn" aria-label="End workout"><span data-icon="x"></span></button>
+      <div class="remaining"><small>REMAINING</small><span id="remaining"></span></div>
+      <div style="width:44px"></div>
+    </div>
+    <div class="phase"><span id="phaseIcon"></span><span id="phaseTitle"></span></div>
+    <div class="ringbox" id="ring" role="button" aria-label="Pause or resume">
+      <svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="88"/><circle class="prog" id="ringProg" cx="100" cy="100" r="88"/></svg>
+      <div class="time" id="time"><span id="timeText"></span></div>
+    </div>
+    <div class="pills">
+      <div class="pill"><small>ROUND</small><span id="roundText"></span></div>
+      <div class="pill" id="cyclePill"><small>CYCLE</small><span id="cycleText"></span></div>
+    </div>
+    <div class="next" id="nextUp"></div>
+    <div class="controls">
+      <button class="ctl" id="backBtn" aria-label="Previous"><span data-icon="back" data-filled></span></button>
+      <button id="playBtn" aria-label="Pause"></button>
+      <button class="ctl" id="skipBtn" aria-label="Skip"><span data-icon="skip" data-filled></span></button>
+    </div>
+  </div>
+
+  <div class="finished" id="finishedView" hidden>
+    <div class="spacer"></div>
+    <div class="big" data-icon="check"></div>
+    <h2>WORKOUT<br>COMPLETE</h2>
+    <div class="pills">
+      <div class="pill"><small>TIME</small><span id="finTime"></span></div>
+      <div class="pill"><small>ROUNDS</small><span id="finRounds"></span></div>
+    </div>
+    <div class="btns">
+      <button id="againBtn"><span data-icon="again"></span>Again</button>
+      <button id="doneBtn">Done</button>
+    </div>
+  </div>
+</section>
+
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet"></div></div>
+
+<script>
+"use strict";
+
+/* ---------------- Icons ---------------- */
+const ICONS = {
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  wind: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  cycles: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  check: '<circle cx="12" cy="12" r="10"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/>',
+  pause: '<rect x="5.5" y="4" width="4.5" height="16" rx="1.5"/><rect x="14" y="4" width="4.5" height="16" rx="1.5"/>',
+  back: '<path d="M19 19.2V4.8a1 1 0 0 0-1.6-.8L8 11.2a1 1 0 0 0 0 1.6l9.4 7.2a1 1 0 0 0 1.6-.8z"/><rect x="4" y="4" width="3" height="16" rx="1.2"/>',
+  skip: '<path d="M5 4.8v14.4a1 1 0 0 0 1.6.8l9.4-7.2a1 1 0 0 0 0-1.6L6.6 4a1 1 0 0 0-1.6.8z"/><rect x="17" y="4" width="3" height="16" rx="1.2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+  again: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+};
+const icon = (name, filled) => `<svg class="i${filled ? " f" : ""}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+function paintIcons(root = document) {
+  root.querySelectorAll("[data-icon]").forEach(el => { el.innerHTML = icon(el.dataset.icon, el.hasAttribute("data-filled")); });
+}
+
+/* ---------------- Model ---------------- */
+const PHASES = {
+  countdown: { title: "GET READY", short: "Get Ready", icon: "timer", a: "--countdown-a", b: "--countdown-b" },
+  work:      { title: "WORK", short: "Work", icon: "flame", a: "--work-a", b: "--work-b" },
+  rest:      { title: "REST", short: "Rest", icon: "wind", a: "--rest-a", b: "--rest-b" },
+  cycleRest: { title: "CYCLE REST", short: "Cycle Rest", icon: "moon", a: "--cycleRest-a", b: "--cycleRest-b" },
+  done:      { title: "DONE", short: "Done", icon: "check", a: "--done-a", b: "--done-b" },
+};
+
+const DEFAULT_PRESETS = [
+  { name: "Tabata",     workSeconds: 20, restSeconds: 10, rounds: 8,  cycles: 1, cycleRestSeconds: 60, countdownEnabled: true, countdownSeconds: 10 },
+  { name: "HIIT 40/20", workSeconds: 40, restSeconds: 20, rounds: 10, cycles: 1, cycleRestSeconds: 60, countdownEnabled: true, countdownSeconds: 10 },
+  { name: "Circuit",    workSeconds: 45, restSeconds: 15, rounds: 5,  cycles: 3, cycleRestSeconds: 90, countdownEnabled: true, countdownSeconds: 10 },
+];
+const TIMING_KEYS = ["workSeconds", "restSeconds", "rounds", "cycles", "cycleRestSeconds", "countdownEnabled", "countdownSeconds"];
+
+const store = {
+  load(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
+  save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+};
+let presets = store.load("presets.v1", DEFAULT_PRESETS);
+let cfg = Object.assign({}, DEFAULT_PRESETS[1], store.load("current.v1", {}));
+let settings = Object.assign({ beeps: true, voice: true }, store.load("settings.v1", {}));
+const saveAll = () => { store.save("presets.v1", presets); store.save("current.v1", cfg); store.save("settings.v1", settings); };
+
+function buildSegments(c) {
+  const list = [];
+  if (c.countdownEnabled && c.countdownSeconds > 0) list.push({ kind: "countdown", duration: c.countdownSeconds, round: 1, cycle: 1 });
+  for (let cy = 1; cy <= Math.max(1, c.cycles); cy++) {
+    for (let r = 1; r <= Math.max(1, c.rounds); r++) {
+      list.push({ kind: "work", duration: c.workSeconds, round: r, cycle: cy });
+      if (r < c.rounds && c.restSeconds > 0) list.push({ kind: "rest", duration: c.restSeconds, round: r, cycle: cy });
+    }
+    if (cy < c.cycles && c.cycleRestSeconds > 0) list.push({ kind: "cycleRest", duration: c.cycleRestSeconds, round: c.rounds, cycle: cy });
+  }
+  return list;
+}
+const totalSeconds = c => buildSegments(c).reduce((s, x) => s + x.duration, 0);
+const sameTiming = (a, b) => TIMING_KEYS.every(k => a[k] === b[k]);
+
+function clock(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+const short = s => s < 60 ? `${s}s` : (s % 60 === 0 ? `${s / 60}m` : clock(s));
+const summary = p => `${short(p.workSeconds)} / ${short(p.restSeconds)} × ${p.rounds}${p.cycles > 1 ? ` × ${p.cycles}` : ""}`;
+
+/* ---------------- Sound (Web Audio synthesized tones) ---------------- */
+const CUES = {
+  tick:      [[880, 0.10]],
+  getReady:  [[660, 0.18], [0, 0.06], [660, 0.18]],
+  work:      [[784, 0.12], [0, 0.04], [1175, 0.32]],
+  rest:      [[988, 0.16], [0, 0.03], [659, 0.34]],
+  cycleRest: [[784, 0.14], [659, 0.14], [523, 0.40]],
+  finish:    [[523, 0.13], [659, 0.13], [784, 0.13], [1047, 0.55]],
+};
+const sound = {
+  ctx: null,
+  // Must be called from a tap (iOS only allows audio to start from a user gesture).
+  unlock() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); }
+    if (this.ctx.state !== "running") this.ctx.resume();
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.ctx.createBuffer(1, 1, 22050);
+    src.connect(this.ctx.destination);
+    src.start(0);
+  },
+  play(name) {
+    const ctx = this.ctx; if (!ctx) return;
+    if (ctx.state !== "running") ctx.resume();
+    let t = ctx.currentTime + 0.02;
+    for (const [f, d] of CUES[name]) {
+      if (f > 0) {
+        const env = ctx.createGain();
+        env.connect(ctx.destination);
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(0.55, t + 0.005);
+        env.gain.setValueAtTime(0.55, t + d - 0.05);
+        env.gain.linearRampToValueAtTime(0, t + d);
+        for (const [mult, amp] of [[1, 1], [2, 0.35], [3, 0.12]]) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.frequency.value = f * mult; g.gain.value = amp / 1.47;
+          o.connect(g).connect(env);
+          o.start(t); o.stop(t + d + 0.02);
+        }
+      }
+      t += d;
+    }
+  },
+};
+const voice = {
+  timer: null,
+  ok: () => "speechSynthesis" in window,
+  prime() { // iOS needs the first utterance to come from a tap
+    if (!this.ok()) return;
+    const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u);
+  },
+  say(text) {
+    if (!settings.voice || !this.ok()) return;
+    clearTimeout(this.timer);
+    speechSynthesis.cancel();
+    this.timer = setTimeout(() => { // let the tone ring first
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US"; u.rate = 1.05; u.volume = 1;
+      speechSynthesis.speak(u);
+    }, 300);
+  },
+  stop() { clearTimeout(this.timer); if (this.ok()) speechSynthesis.cancel(); },
+};
+
+/* ---------------- Keep screen awake ---------------- */
+let wakeLock = null;
+async function keepAwake() {
+  try { if ("wakeLock" in navigator && document.visibilityState === "visible" && !wakeLock) {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+  } } catch {}
+}
+function allowSleep() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+
+/* ---------------- Workout engine ---------------- */
+let w = null; // the running workout
+
+function newWorkout() {
+  return { segs: buildSegments(cfg), cfg: { ...cfg }, i: 0, end: 0, paused: false, pausedRemaining: 0, finished: false, lastWhole: -1, interval: null };
+}
+const cur = () => w.segs[w.i];
+const remainingSec = () => w.finished ? 0 : (w.paused ? w.pausedRemaining : Math.max(0, (w.end - Date.now()) / 1000));
+
+function startWorkout() {
+  w = newWorkout();
+  document.getElementById("setup").hidden = true;
+  document.getElementById("run").hidden = false;
+  document.getElementById("finishedView").hidden = true;
+  document.getElementById("runView").hidden = false;
+  keepAwake();
+  if (!w.segs.length) return finish();
+  enter(0, Date.now(), true);
+  w.interval = setInterval(tick, 100);
+  render();
+}
+
+function enter(i, startMs, announceIt) {
+  w.i = i;
+  const s = w.segs[i];
+  w.end = startMs + s.duration * 1000;
+  w.lastWhole = Math.ceil(s.duration);
+  if (announceIt) announce(s);
+}
+
+function tick() {
+  if (!w || w.paused || w.finished) return;
+  const now = Date.now();
+  if (w.end <= now) {
+    // Advance; if the phone was asleep, catch up silently and only announce where we land.
+    let i = w.i, end = w.end;
+    while (end <= now) {
+      i++;
+      if (i >= w.segs.length) return finish();
+      end += w.segs[i].duration * 1000;
+    }
+    w.i = i; w.end = end; w.lastWhole = Math.ceil(w.segs[i].duration);
+    announce(w.segs[i]);
+  }
+  const whole = Math.ceil((w.end - now) / 1000);
+  if (whole !== w.lastWhole) {
+    w.lastWhole = whole;
+    const s = cur();
+    if ((settings.beeps || s.kind === "countdown") && whole >= 1 && whole <= 3 && s.duration >= 4) {
+      sound.play("tick");
+      pulse();
+    }
+  }
+  render();
+}
+
+function announce(s) {
+  const c = w.cfg;
+  if (s.kind === "countdown") { sound.play("getReady"); voice.say("Get ready"); }
+  else if (s.kind === "work") {
+    sound.play("work");
+    const parts = ["Work"];
+    if (c.cycles > 1 && s.round === 1) parts.push(s.cycle === c.cycles ? "Last cycle" : `Cycle ${s.cycle} of ${c.cycles}`);
+    if (c.rounds > 1) parts.push(s.round === c.rounds ? "Last round" : `Round ${s.round} of ${c.rounds}`);
+    voice.say(parts.join(". "));
+  }
+  else if (s.kind === "rest") { sound.play("rest"); voice.say("Rest"); }
+  else if (s.kind === "cycleRest") { sound.play("cycleRest"); voice.say(`Cycle ${s.cycle} complete. Rest`); }
+}
+
+function togglePause() {
+  if (!w || w.finished) return;
+  if (w.paused) {
+    w.end = Date.now() + w.pausedRemaining * 1000;
+    w.paused = false;
+    voice.say("Resume");
+  } else {
+    w.pausedRemaining = Math.max(0, (w.end - Date.now()) / 1000);
+    w.paused = true;
+    voice.say("Paused");
+  }
+  render();
+}
+
+function jump(i) {
+  if (!w || w.finished) return;
+  if (i >= w.segs.length) return finish();
+  enter(Math.max(0, i), Date.now(), !w.paused);
+  if (w.paused) w.pausedRemaining = w.segs[w.i].duration;
+  render();
+}
+const skipForward = () => jump(w.i + 1);
+const skipBack = () => { const elapsed = cur().duration - remainingSec(); jump(elapsed > 2 || w.i === 0 ? w.i : w.i - 1); };
+
+function finish() {
+  clearInterval(w.interval);
+  w.finished = true; w.paused = false;
+  sound.play("finish");
+  voice.say("Workout complete. Great job!");
+  const run = document.getElementById("run");
+  run.dataset.kind = "done"; run.classList.remove("paused");
+  document.getElementById("runView").hidden = true;
+  document.getElementById("finishedView").hidden = false;
+  document.getElementById("finTime").textContent = clock(w.segs.reduce((s, x) => s + x.duration, 0));
+  document.getElementById("finRounds").textContent = w.cfg.rounds * w.cfg.cycles;
+  paintIcons(document.getElementById("finishedView"));
+}
+
+function exitWorkout() {
+  if (w) clearInterval(w.interval);
+  w = null;
+  voice.stop();
+  allowSleep();
+  document.getElementById("run").hidden = true;
+  document.getElementById("setup").hidden = false;
+}
+
+/* ---------------- Run screen rendering ---------------- */
+const RING_C = 2 * Math.PI * 88;
+const $ = id => document.getElementById(id);
+$("ringProg").style.strokeDasharray = RING_C;
+let lastKind = null;
+
+function render() {
+  if (!w || w.finished) return;
+  const s = cur(), rem = remainingSec(), secs = Math.ceil(rem - 1e-6);
+  const run = $("run");
+  run.dataset.kind = s.kind;
+  run.classList.toggle("paused", w.paused);
+  if (s.kind !== lastKind) {
+    lastKind = s.kind;
+    $("phaseIcon").innerHTML = icon(PHASES[s.kind].icon);
+    run.style.setProperty("--accent", `var(${PHASES[s.kind].b})`);
+  }
+  $("phaseTitle").textContent = w.paused ? "PAUSED" : PHASES[s.kind].title;
+  const t = s.kind === "countdown" ? String(secs) : clock(secs);
+  if ($("timeText").textContent !== t) $("timeText").textContent = t;
+  const ringPx = $("ring").clientWidth;
+  $("time").style.fontSize = `${ringPx * (t.length > 5 ? 0.21 : 0.3)}px`;
+  const frac = s.duration > 0 ? Math.min(1, rem / s.duration) : 0;
+  $("ringProg").style.strokeDashoffset = RING_C * (1 - frac);
+
+  $("roundText").textContent = `${s.round}/${w.cfg.rounds}`;
+  $("cyclePill").hidden = w.cfg.cycles <= 1;
+  $("cycleText").textContent = `${s.cycle}/${w.cfg.cycles}`;
+  const later = w.segs.slice(w.i + 1).reduce((a, x) => a + x.duration, 0);
+  $("remaining").textContent = clock(Math.ceil(rem + later - 1e-6));
+  const n = w.segs[w.i + 1];
+  const nextHTML = n
+    ? `<small>NEXT</small>${icon(PHASES[n.kind].icon)}<span>${PHASES[n.kind].short} · ${clock(n.duration)}</span>`
+    : `<small>NEXT</small>${icon("flag")}<span>Finish!</span>`;
+  if ($("nextUp").dataset.html !== nextHTML) { $("nextUp").innerHTML = nextHTML; $("nextUp").dataset.html = nextHTML; }
+  const playIcon = w.paused ? "play" : "pause";
+  if ($("playBtn").dataset.icon !== playIcon) { $("playBtn").dataset.icon = playIcon; $("playBtn").innerHTML = icon(playIcon, true); $("playBtn").setAttribute("aria-label", w.paused ? "Resume" : "Pause"); }
+}
+function pulse() { const el = $("time"); el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); }
+
+/* ---------------- Setup screen ---------------- */
+const ROWS = {
+  "rows-intervals": [
+    { key: "workSeconds", title: "Work", icon: "flame", a: "--work-a", b: "--work-b", time: true, min: 1, max: 3599, step: 5 },
+    { key: "restSeconds", title: "Rest", icon: "wind", a: "--rest-a", b: "--rest-b", time: true, min: 0, max: 3599, step: 5 },
+    { key: "rounds", title: "Rounds", icon: "repeat", a: "--rounds-a", b: "--rounds-b", min: 1, max: 99, step: 1 },
+  ],
+  "rows-cycles": [
+    { key: "cycles", title: "Cycles", icon: "cycles", a: "--cycles-a", b: "--cycles-b", min: 1, max: 20, step: 1 },
+    { key: "cycleRestSeconds", title: "Rest Between Cycles", icon: "moon", a: "--cycleRest-a", b: "--cycleRest-b", time: true, min: 0, max: 3599, step: 5 },
+  ],
+};
+const FIELD = {};
+for (const [container, rows] of Object.entries(ROWS)) {
+  const host = $(container);
+  for (const r of rows) {
+    FIELD[r.key] = r;
+    const card = document.createElement("div");
+    card.className = "card"; card.id = `card-${r.key}`;
+    card.style.cssText = `--a: var(${r.a}); --b: var(${r.b})`;
+    card.innerHTML = `
+      <div class="row">
+        <div class="badge">${icon(r.icon)}</div>
+        <div class="text">
+          <div class="title">${r.title}</div>
+          <div class="value${r.time ? " tap" : ""}" id="val-${r.key}" ${r.time ? 'role="button"' : ""}></div>
+          <div class="caption" id="cap-${r.key}"></div>
+        </div>
+        <button class="step minus" data-step="${r.key}:-1" aria-label="Decrease ${r.title}">${icon("minus")}</button>
+        <button class="step plus" data-step="${r.key}:1" aria-label="Increase ${r.title}">${icon("plus")}</button>
+      </div>`;
+    host.appendChild(card);
+    if (r.time) $(`val-${r.key}`).addEventListener("click", () => openDurationPicker(r));
+  }
+}
+FIELD.countdownSeconds = { key: "countdownSeconds", min: 3, max: 60, step: 1 };
+document.querySelectorAll("#countdownRow .step").forEach(b => { b.innerHTML = icon(b.classList.contains("plus") ? "plus" : "minus"); });
+
+function stepValue(key, dir) {
+  const f = FIELD[key], v = cfg[key];
+  let nv;
+  if (f.step > 1) nv = dir > 0 ? v - (v % f.step) + f.step : (v % f.step === 0 ? v - f.step : v - (v % f.step));
+  else nv = v + dir;
+  nv = Math.min(f.max, Math.max(f.min, nv));
+  if (nv === v) return false;
+  cfg[key] = nv;
+  saveAll(); renderSetup();
+  return true;
+}
+
+// Tap = one step. Press & hold = keep stepping. Scrolling cancels.
+document.querySelectorAll("[data-step]").forEach(btn => {
+  const [key, d] = btn.dataset.step.split(":"); const dir = Number(d);
+  let holdTimer = null, repeatTimer = null, repeated = false, active = false;
+  const stop = () => { clearTimeout(holdTimer); clearInterval(repeatTimer); holdTimer = repeatTimer = null; btn.classList.remove("down"); };
+  btn.addEventListener("pointerdown", e => {
+    if (btn.disabled) return;
+    active = true; repeated = false; btn.classList.add("down");
+    holdTimer = setTimeout(() => {
+      repeated = true;
+      stepValue(key, dir);
+      repeatTimer = setInterval(() => { if (!stepValue(key, dir)) stop(); }, 90);
+    }, 450);
+  });
+  btn.addEventListener("pointerup", () => { if (active && !repeated) stepValue(key, dir); active = false; stop(); });
+  btn.addEventListener("pointercancel", () => { active = false; stop(); });
+  btn.addEventListener("pointerleave", () => { active = false; stop(); });
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+  btn.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stepValue(key, dir); } });
+});
+
+function renderSetup() {
+  for (const key of Object.keys(ROWS).flatMap(k => ROWS[k].map(r => r.key))) {
+    const f = FIELD[key];
+    $(`val-${key}`).textContent = f.time ? clock(cfg[key]) : String(cfg[key]);
+    document.querySelector(`[data-step="${key}:-1"]`).disabled = cfg[key] <= f.min;
+    document.querySelector(`[data-step="${key}:1"]`).disabled = cfg[key] >= f.max;
+    if (f.time) $(`cap-${key}`).textContent = "Tap time to type it in";
+  }
+  $("cap-cycles").textContent = cfg.cycles > 1 ? `Repeat all rounds ${cfg.cycles} times` : "Add cycles to repeat the full set";
+  $("card-cycleRestSeconds").classList.toggle("off", cfg.cycles <= 1);
+  $("countdownToggle").checked = cfg.countdownEnabled;
+  $("countdownRow").hidden = !cfg.countdownEnabled;
+  $("countdownValue").textContent = `${cfg.countdownSeconds} seconds`;
+  document.querySelector('[data-step="countdownSeconds:-1"]').disabled = cfg.countdownSeconds <= 3;
+  document.querySelector('[data-step="countdownSeconds:1"]').disabled = cfg.countdownSeconds >= 60;
+  $("beepsToggle").checked = settings.beeps;
+  $("voiceToggle").checked = settings.voice;
+  $("totalTime").textContent = clock(totalSeconds(cfg));
+  $("workoutName").textContent = cfg.name || "My Workout";
+  renderChips();
+}
+
+function renderChips() {
+  const host = $("chips");
+  host.innerHTML = "";
+  presets.forEach((p, idx) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (p.name === cfg.name && sameTiming(p, cfg) ? " sel" : "");
+    b.innerHTML = `<b></b><small></small>`;
+    b.querySelector("b").textContent = p.name;
+    b.querySelector("small").textContent = summary(p);
+    let pressTimer = null, longPressed = false;
+    b.addEventListener("pointerdown", () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; confirmDelete(idx); }, 600); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(ev => b.addEventListener(ev, () => clearTimeout(pressTimer)));
+    b.addEventListener("click", () => { if (longPressed) return; cfg = { ...p }; saveAll(); renderSetup(); });
+    b.addEventListener("contextmenu", e => e.preventDefault());
+    host.appendChild(b);
+  });
+  const add = document.createElement("button");
+  add.className = "chip add"; add.innerHTML = `${icon("plus")}Save`;
+  add.addEventListener("click", openSavePreset);
+  host.appendChild(add);
+}
+
+$("countdownToggle").addEventListener("change", e => { cfg.countdownEnabled = e.target.checked; saveAll(); renderSetup(); });
+$("beepsToggle").addEventListener("change", e => { settings.beeps = e.target.checked; saveAll(); });
+$("voiceToggle").addEventListener("change", e => { settings.voice = e.target.checked; saveAll(); });
+
+/* ---------------- Modals ---------------- */
+function openModal(html, onReady) {
+  $("sheet").innerHTML = html;
+  $("modal").hidden = false;
+  onReady && onReady($("sheet"));
+}
+const closeModal = () => { $("modal").hidden = true; $("sheet").innerHTML = ""; };
+$("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+
+function openDurationPicker(f) {
+  const opts = (n, unit, sel) => Array.from({ length: n }, (_, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${i} ${unit}</option>`).join("");
+  const v = cfg[f.key];
+  openModal(`
+    <h3>${f.title} Time</h3>
+    <div class="pickers">
+      <select id="pkMin" aria-label="Minutes">${opts(60, "min", Math.floor(v / 60))}</select>
+      <select id="pkSec" aria-label="Seconds">${opts(60, "sec", v % 60)}</select>
+    </div>
+    <div class="btns"><button id="mCancel">Cancel</button><button class="primary" id="mOk">Done</button></div>`, sheet => {
+    sheet.querySelector("#mCancel").onclick = closeModal;
+    sheet.querySelector("#mOk").onclick = () => {
+      const total = Number(sheet.querySelector("#pkMin").value) * 60 + Number(sheet.querySelector("#pkSec").value);
+      cfg[f.key] = Math.min(f.max, Math.max(f.min, total));
+      saveAll(); renderSetup(); closeModal();
+    };
+  });
+}
+
+function openSavePreset() {
+  const existing = presets.find(p => p.name === cfg.name && sameTiming(p, cfg));
+  openModal(`
+    <h3>Save Preset</h3>
+    <p>Saving with an existing name replaces that preset.</p>
+    <input id="pName" placeholder="Name, e.g. Leg Day" maxlength="30" autocomplete="off">
+    <div class="btns"><button id="mCancel">Cancel</button><button class="primary" id="mOk">Save</button></div>`, sheet => {
+    const input = sheet.querySelector("#pName");
+    input.value = existing ? existing.name : "";
+    setTimeout(() => input.focus(), 50);
+    const save = () => {
+      const name = input.value.trim(); if (!name) return input.focus();
+      const p = { ...cfg, name };
+      const i = presets.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+      if (i >= 0) presets[i] = p; else presets.push(p);
+      cfg.name = name;
+      saveAll(); renderSetup(); closeModal();
+    };
+    sheet.querySelector("#mCancel").onclick = closeModal;
+    sheet.querySelector("#mOk").onclick = save;
+    input.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
+  });
+}
+
+function confirmDelete(idx) {
+  const p = presets[idx];
+  openModal(`
+    <h3>Delete “<span id="dName"></span>”?</h3>
+    <p>This removes the preset. Your current settings stay as they are.</p>
+    <div class="btns"><button id="mCancel">Cancel</button><button class="danger" id="mOk">Delete</button></div>`, sheet => {
+    sheet.querySelector("#dName").textContent = p.name;
+    sheet.querySelector("#mCancel").onclick = closeModal;
+    sheet.querySelector("#mOk").onclick = () => { presets.splice(idx, 1); saveAll(); renderSetup(); closeModal(); };
+  });
+}
+
+function confirmEnd() {
+  openModal(`
+    <h3>End this workout?</h3>
+    <p>Your progress in this session won’t be kept.</p>
+    <div class="btns"><button id="mCancel">Keep Going</button><button class="danger" id="mOk">End Workout</button></div>`, sheet => {
+    sheet.querySelector("#mCancel").onclick = closeModal;
+    sheet.querySelector("#mOk").onclick = () => { closeModal(); exitWorkout(); };
+  });
+}
+
+/* ---------------- Wiring ---------------- */
+$("startBtn").addEventListener("click", () => { sound.unlock(); voice.prime(); startWorkout(); });
+$("playBtn").addEventListener("click", () => { sound.unlock(); togglePause(); });
+$("ring").addEventListener("click", () => { sound.unlock(); togglePause(); });
+$("skipBtn").addEventListener("click", skipForward);
+$("backBtn").addEventListener("click", skipBack);
+$("closeBtn").addEventListener("click", () => { if (w && w.paused) exitWorkout(); else confirmEnd(); });
+$("againBtn").addEventListener("click", () => { sound.unlock(); lastKind = null; startWorkout(); });
+$("doneBtn").addEventListener("click", exitWorkout);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && w && !w.finished) { keepAwake(); if (sound.ctx) sound.ctx.resume(); tick(); }
+});
+window.addEventListener("resize", () => w && render());
+
+paintIcons();
+renderSetup();
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
