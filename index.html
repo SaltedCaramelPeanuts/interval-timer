@@ -102,6 +102,29 @@
   .sheet .btns button.primary { background: linear-gradient(90deg, var(--work-a), var(--work-b)); }
   .sheet .btns button.danger { background: #E5484D; }
 
+  /* ---------- Preset manager (reorder / edit / delete) ---------- */
+  .plist { display: flex; flex-direction: column; gap: 8px; max-height: 55dvh; overflow-y: auto; margin: 4px 0 18px; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 2px; border-radius: 16px; background: rgba(255,255,255,.07); position: relative; }
+  .prow.dragging { z-index: 2; background: #2E3150; box-shadow: 0 12px 28px rgba(0,0,0,.5); }
+  .handle { width: 44px; height: 48px; display: grid; place-items: center; font-size: 22px; color: var(--dim); touch-action: none; cursor: grab; flex: none; }
+  .pinfo { flex: 1; min-width: 0; }
+  .pinfo b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pinfo small { color: var(--dim); font-size: 12px; }
+  .pbtn { width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; font-size: 17px; flex: none; }
+  .pbtn.del.confirm { width: auto; padding: 0 14px; border-radius: 999px; background: #E5484D; font-weight: 800; font-size: 14px; }
+  .empty { color: var(--dim); text-align: center; padding: 20px 0; }
+  .chip.manage { border: 1.5px solid rgba(255,255,255,.18); background: none; display: flex; align-items: center; gap: 6px; font-weight: 800; padding: 0 16px; }
+
+  /* ---------- Editing a saved preset ---------- */
+  .editbar { margin-top: 14px; padding: 14px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--cycles-a) 45%, transparent);
+             background: linear-gradient(135deg, color-mix(in srgb, var(--cycles-a) 22%, var(--card)), var(--card)); }
+  .editbar small { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; color: var(--cycles-a); }
+  .editbar input { width: 100%; margin: 6px 0 12px; font: inherit; font-size: 20px; font-weight: 800; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 10px 12px; }
+  .editbar .btns { display: flex; gap: 10px; }
+  .editbar .btns button { flex: 1; height: 46px; border-radius: 999px; font-weight: 800; font-size: 16px; background: rgba(255,255,255,.12); }
+  .editbar .btns button.primary { background: linear-gradient(90deg, var(--cycles-a), var(--cycles-b)); }
+  .soundnote { font-size: 12px; color: var(--dim); padding: 0 14px 14px 46px; position: relative; }
+
   /* ---------- Run screen ---------- */
   #run { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
   .bg { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; }
@@ -160,6 +183,11 @@
   <h1>Interval Timer</h1>
   <div class="subtitle" id="workoutName"></div>
   <div class="chips" id="chips"></div>
+  <div class="editbar" id="editBar" hidden>
+    <small>EDITING PRESET</small>
+    <input id="editName" maxlength="30" autocomplete="off" aria-label="Preset name">
+    <div class="btns"><button id="editCancel">Cancel</button><button class="primary" id="editSave">Save Changes</button></div>
+  </div>
 
   <div class="label">Intervals</div>
   <div id="rows-intervals"></div>
@@ -191,6 +219,7 @@
       <span class="text"><b>Voice announcements</b><small>“Work. Round 3 of 8”, “Rest”…</small></span>
       <span class="switch"><input type="checkbox" id="voiceToggle"><span></span></span>
     </label>
+    <div class="soundnote">Plays over your music and turns it down while the voice speaks. Keep the ringer switch on so you can hear the timer.</div>
   </div>
 
   <div class="startbar">
@@ -270,6 +299,9 @@ const ICONS = {
   mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   again: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  grip: '<circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/>',
+  pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
 };
 const icon = (name, filled) => `<svg class="i${filled ? " f" : ""}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 function paintIcons(root = document) {
@@ -296,7 +328,9 @@ const store = {
   load(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
   save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
 };
-let presets = store.load("presets.v1", DEFAULT_PRESETS);
+const uid = () => Math.random().toString(36).slice(2, 10);
+// Every preset gets a stable id so it can be edited and reordered.
+let presets = store.load("presets.v1", DEFAULT_PRESETS).map(p => p.id ? p : { ...p, id: uid() });
 let cfg = Object.assign({}, DEFAULT_PRESETS[1], store.load("current.v1", {}));
 let settings = Object.assign({ beeps: true, voice: true }, store.load("settings.v1", {}));
 const saveAll = () => { store.save("presets.v1", presets); store.save("current.v1", cfg); store.save("settings.v1", settings); };
@@ -333,11 +367,16 @@ const CUES = {
   cycleRest: [[784, 0.14], [659, 0.14], [523, 0.40]],
   finish:    [[523, 0.13], [659, 0.13], [784, 0.13], [1047, 0.55]],
 };
+// iOS audio session: "ambient" plays alongside music from other apps (Spotify, Apple Music…);
+// "transient" also mixes but turns the other music down. We switch to it only while the voice speaks.
+const setAudioSession = type => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch {} };
+setAudioSession("ambient");
+
 const sound = {
   ctx: null,
   // Must be called from a tap (iOS only allows audio to start from a user gesture).
   unlock() {
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    setAudioSession("ambient");
     if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); }
     if (this.ctx.state !== "running") this.ctx.resume();
     const src = this.ctx.createBufferSource();
@@ -382,10 +421,15 @@ const voice = {
     this.timer = setTimeout(() => { // let the tone ring first
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "en-US"; u.rate = 1.05; u.volume = 1;
+      setAudioSession("transient");              // duck other apps' music…
+      u.onend = u.onerror = () => {             // …and bring it back up afterwards
+        clearTimeout(this.restore);
+        this.restore = setTimeout(() => { if (!speechSynthesis.speaking) setAudioSession("ambient"); }, 250);
+      };
       speechSynthesis.speak(u);
     }, 300);
   },
-  stop() { clearTimeout(this.timer); if (this.ok()) speechSynthesis.cancel(); },
+  stop() { clearTimeout(this.timer); if (this.ok()) speechSynthesis.cancel(); setAudioSession("ambient"); },
 };
 
 /* ---------------- Keep screen awake ---------------- */
@@ -558,13 +602,13 @@ function pulse() { const el = $("time"); el.classList.remove("pulse"); void el.o
 /* ---------------- Setup screen ---------------- */
 const ROWS = {
   "rows-intervals": [
-    { key: "workSeconds", title: "Work", icon: "flame", a: "--work-a", b: "--work-b", time: true, min: 1, max: 3599, step: 5 },
-    { key: "restSeconds", title: "Rest", icon: "wind", a: "--rest-a", b: "--rest-b", time: true, min: 0, max: 3599, step: 5 },
+    { key: "workSeconds", title: "Work", icon: "flame", a: "--work-a", b: "--work-b", time: true, min: 1, max: 3599, step: 10 },
+    { key: "restSeconds", title: "Rest", icon: "wind", a: "--rest-a", b: "--rest-b", time: true, min: 0, max: 3599, step: 10 },
     { key: "rounds", title: "Rounds", icon: "repeat", a: "--rounds-a", b: "--rounds-b", min: 1, max: 99, step: 1 },
   ],
   "rows-cycles": [
     { key: "cycles", title: "Cycles", icon: "cycles", a: "--cycles-a", b: "--cycles-b", min: 1, max: 20, step: 1 },
-    { key: "cycleRestSeconds", title: "Rest Between Cycles", icon: "moon", a: "--cycleRest-a", b: "--cycleRest-b", time: true, min: 0, max: 3599, step: 5 },
+    { key: "cycleRestSeconds", title: "Rest Between Cycles", icon: "moon", a: "--cycleRest-a", b: "--cycleRest-b", time: true, min: 0, max: 3599, step: 10 },
   ],
 };
 const FIELD = {};
@@ -645,20 +689,25 @@ function renderSetup() {
   $("voiceToggle").checked = settings.voice;
   $("totalTime").textContent = clock(totalSeconds(cfg));
   $("workoutName").textContent = cfg.name || "My Workout";
+  // While editing a preset, the edit bar replaces the preset chips.
+  $("editBar").hidden = !editing;
+  $("chips").hidden = !!editing;
+  $("workoutName").hidden = !!editing;
   renderChips();
 }
 
 function renderChips() {
   const host = $("chips");
   host.innerHTML = "";
-  presets.forEach((p, idx) => {
+  presets.forEach(p => {
     const b = document.createElement("button");
     b.className = "chip" + (p.name === cfg.name && sameTiming(p, cfg) ? " sel" : "");
     b.innerHTML = `<b></b><small></small>`;
     b.querySelector("b").textContent = p.name;
     b.querySelector("small").textContent = summary(p);
+    // Long-press a chip to open the preset manager (reorder / edit / delete).
     let pressTimer = null, longPressed = false;
-    b.addEventListener("pointerdown", () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; confirmDelete(idx); }, 600); });
+    b.addEventListener("pointerdown", () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; openManager(); }, 550); });
     ["pointerup", "pointercancel", "pointerleave"].forEach(ev => b.addEventListener(ev, () => clearTimeout(pressTimer)));
     b.addEventListener("click", () => { if (longPressed) return; cfg = { ...p }; saveAll(); renderSetup(); });
     b.addEventListener("contextmenu", e => e.preventDefault());
@@ -668,6 +717,12 @@ function renderChips() {
   add.className = "chip add"; add.innerHTML = `${icon("plus")}Save`;
   add.addEventListener("click", openSavePreset);
   host.appendChild(add);
+  if (presets.length) {
+    const manage = document.createElement("button");
+    manage.className = "chip manage"; manage.innerHTML = `${icon("pencil")}Edit`;
+    manage.addEventListener("click", openManager);
+    host.appendChild(manage);
+  }
 }
 
 $("countdownToggle").addEventListener("change", e => { cfg.countdownEnabled = e.target.checked; saveAll(); renderSetup(); });
@@ -714,10 +769,10 @@ function openSavePreset() {
     setTimeout(() => input.focus(), 50);
     const save = () => {
       const name = input.value.trim(); if (!name) return input.focus();
-      const p = { ...cfg, name };
       const i = presets.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+      const p = { ...cfg, name, id: i >= 0 ? presets[i].id : uid() };
       if (i >= 0) presets[i] = p; else presets.push(p);
-      cfg.name = name;
+      cfg = { ...p };
       saveAll(); renderSetup(); closeModal();
     };
     sheet.querySelector("#mCancel").onclick = closeModal;
@@ -726,17 +781,121 @@ function openSavePreset() {
   });
 }
 
-function confirmDelete(idx) {
-  const p = presets[idx];
+/* ---------------- Preset manager: drag to reorder, edit, delete ---------------- */
+function openManager() {
+  if (editing) return;
   openModal(`
-    <h3>Delete “<span id="dName"></span>”?</h3>
-    <p>This removes the preset. Your current settings stay as they are.</p>
-    <div class="btns"><button id="mCancel">Cancel</button><button class="danger" id="mOk">Delete</button></div>`, sheet => {
-    sheet.querySelector("#dName").textContent = p.name;
-    sheet.querySelector("#mCancel").onclick = closeModal;
-    sheet.querySelector("#mOk").onclick = () => { presets.splice(idx, 1); saveAll(); renderSetup(); closeModal(); };
+    <h3>Your Presets</h3>
+    <p>Drag the dots to change the order. Tap the pencil to edit.</p>
+    <div class="plist" id="plist"></div>
+    <div class="btns"><button class="primary" id="mOk">Done</button></div>`, sheet => {
+    renderPresetList();
+    sheet.querySelector("#mOk").onclick = closeModal;
   });
 }
+
+function renderPresetList() {
+  const list = $("plist");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!presets.length) { list.innerHTML = `<div class="empty">No saved presets yet.</div>`; return; }
+  presets.forEach(p => {
+    const row = document.createElement("div");
+    row.className = "prow"; row.dataset.id = p.id;
+    row.innerHTML = `
+      <div class="handle" aria-label="Drag to reorder">${icon("grip", true)}</div>
+      <div class="pinfo"><b></b><small></small></div>
+      <button class="pbtn edit" aria-label="Edit">${icon("pencil")}</button>
+      <button class="pbtn del" aria-label="Delete">${icon("trash")}</button>`;
+    row.querySelector("b").textContent = p.name;
+    row.querySelector("small").textContent = summary(p);
+    row.querySelector(".edit").onclick = () => { closeModal(); startEdit(p.id); };
+    // Delete needs a second tap to confirm.
+    const del = row.querySelector(".del");
+    del.onclick = () => {
+      if (del.classList.contains("confirm")) {
+        presets = presets.filter(x => x.id !== p.id);
+        saveAll(); renderSetup(); renderPresetList();
+      } else {
+        del.classList.add("confirm"); del.textContent = "Delete";
+        setTimeout(() => { if (del.isConnected) { del.classList.remove("confirm"); del.innerHTML = icon("trash"); } }, 3000);
+      }
+    };
+    enableDrag(row);
+    list.appendChild(row);
+  });
+}
+
+function enableDrag(row) {
+  const handle = row.querySelector(".handle");
+  handle.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const list = row.parentElement;
+    const pointerId = e.pointerId;
+    const grabOffset = e.clientY - row.getBoundingClientRect().top;
+    row.classList.add("dragging");
+    const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    // Only the neighbours are moved in the page (never the dragged row itself), so the
+    // finger stays attached; listeners are on the document so a fast drag can't escape.
+    const onMove = ev => {
+      if (ev.pointerId !== pointerId) return;
+      ev.preventDefault();
+      row.style.transform = "";
+      const wantTop = ev.clientY - grabOffset;
+      const myMid = wantTop + row.offsetHeight / 2;
+      let next, prev;
+      while ((next = row.nextElementSibling) && myMid > mid(next)) list.insertBefore(next, row);
+      while ((prev = row.previousElementSibling) && myMid < mid(prev)) list.insertBefore(prev, row.nextElementSibling);
+      row.style.transform = `translateY(${wantTop - row.getBoundingClientRect().top}px)`;
+    };
+    const onEnd = ev => {
+      if (ev.pointerId !== pointerId) return;
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onEnd);
+      document.removeEventListener("pointercancel", onEnd);
+      row.classList.remove("dragging");
+      row.style.transform = "";
+      const order = [...list.querySelectorAll(".prow")].map(r => r.dataset.id);
+      presets = order.map(id => presets.find(p => p.id === id)).filter(Boolean);
+      saveAll(); renderChips();
+    };
+    document.addEventListener("pointermove", onMove, { passive: false });
+    document.addEventListener("pointerup", onEnd);
+    document.addEventListener("pointercancel", onEnd);
+  });
+}
+
+/* ---------------- Editing a saved preset ---------------- */
+let editing = null; // { id, before } while a preset is being edited
+
+function startEdit(id) {
+  const p = presets.find(x => x.id === id);
+  if (!p) return;
+  editing = { id, before: { ...cfg } };
+  cfg = { ...p };
+  saveAll(); renderSetup();
+  $("editName").value = p.name;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function finishEdit(save) {
+  if (!editing) return;
+  if (save) {
+    const name = $("editName").value.trim();
+    if (!name) { $("editName").focus(); return; }
+    const p = { ...cfg, name, id: editing.id };
+    const i = presets.findIndex(x => x.id === editing.id);
+    if (i >= 0) presets[i] = p; else presets.push(p);
+    cfg = { ...p };
+  } else {
+    cfg = editing.before;
+  }
+  editing = null;
+  saveAll(); renderSetup();
+}
+$("editSave").addEventListener("click", () => finishEdit(true));
+$("editCancel").addEventListener("click", () => finishEdit(false));
+$("editName").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 
 function confirmEnd() {
   openModal(`

@@ -1,6 +1,6 @@
 // Offline support: the app opens instantly from the phone's cache (no signal needed),
 // and quietly fetches any update in the background for next time.
-const CACHE = "interval-timer-v1";
+const CACHE = "interval-timer-v2";
 const ASSETS = [
   "./",
   "./index.html",
