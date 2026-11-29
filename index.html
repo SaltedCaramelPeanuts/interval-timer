@@ -219,7 +219,7 @@
       <span class="text"><b>Voice announcements</b><small>“Work. Round 3 of 8”, “Rest”…</small></span>
       <span class="switch"><input type="checkbox" id="voiceToggle"><span></span></span>
     </label>
-    <div class="soundnote">Plays over your music and turns it down while the voice speaks. Keep the ringer switch on so you can hear the timer.</div>
+    <div class="soundnote">Beeps and voice play over your music without pausing it. Turn Silent mode off so you can hear the timer.</div>
   </div>
 
   <div class="startbar">
@@ -367,17 +367,22 @@ const CUES = {
   cycleRest: [[784, 0.14], [659, 0.14], [523, 0.40]],
   finish:    [[523, 0.13], [659, 0.13], [784, 0.13], [1047, 0.55]],
 };
-// iOS audio session: "ambient" plays alongside music from other apps (Spotify, Apple Music…);
-// "transient" also mixes but turns the other music down. We switch to it only while the voice speaks.
+// iOS audio session "ambient": everything this app plays mixes with music from other apps
+// (Spotify, Apple Music…) instead of pausing it. iOS mutes it while the phone is in Silent mode.
 const setAudioSession = type => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch {} };
 setAudioSession("ambient");
 
 const sound = {
   ctx: null,
+  // Created early (it starts suspended) so the voice clips can be decoded before the first tap.
+  ensure() {
+    if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
+    return this.ctx;
+  },
   // Must be called from a tap (iOS only allows audio to start from a user gesture).
   unlock() {
     setAudioSession("ambient");
-    if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); }
+    if (!this.ensure()) return;
     if (this.ctx.state !== "running") this.ctx.resume();
     const src = this.ctx.createBufferSource();
     src.buffer = this.ctx.createBuffer(1, 1, 22050);
@@ -407,30 +412,49 @@ const sound = {
     }
   },
 };
+// Voice announcements are pre-recorded clips (voice.json), played through the same audio
+// path as the beeps. iPhone's built-in web speech voice pauses other apps' music; these don't.
 const voice = {
-  timer: null,
-  ok: () => "speechSynthesis" in window,
-  prime() { // iOS needs the first utterance to come from a tap
-    if (!this.ok()) return;
-    const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u);
+  clips: {},            // name -> { buf, start, dur } (decoded audio, trimmed)
+  playing: [],
+  async load() {
+    try {
+      const ctx = sound.ensure(); if (!ctx) return;
+      const data = await (await fetch("voice.json")).json();
+      await Promise.all(Object.entries(data).map(async ([name, b64]) => {
+        const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+        const buf = await new Promise((ok, fail) => ctx.decodeAudioData(bytes.buffer, ok, fail));
+        // Find where the speech actually starts and ends, so words join up naturally.
+        const d = buf.getChannelData(0), th = 0.012;
+        let a = 0, b = d.length - 1;
+        while (a < b && Math.abs(d[a]) < th) a++;
+        while (b > a && Math.abs(d[b]) < th) b--;
+        const pad = Math.floor(buf.sampleRate * 0.02);
+        a = Math.max(0, a - pad); b = Math.min(d.length - 1, b + pad);
+        this.clips[name] = { buf, start: a / buf.sampleRate, dur: (b - a) / buf.sampleRate };
+      }));
+    } catch (e) { console.warn("Voice clips unavailable", e); }
   },
-  say(text) {
-    if (!settings.voice || !this.ok()) return;
-    clearTimeout(this.timer);
-    speechSynthesis.cancel();
-    this.timer = setTimeout(() => { // let the tone ring first
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-US"; u.rate = 1.05; u.volume = 1;
-      setAudioSession("transient");              // duck other apps' music…
-      u.onend = u.onerror = () => {             // …and bring it back up afterwards
-        clearTimeout(this.restore);
-        this.restore = setTimeout(() => { if (!speechSynthesis.speaking) setAudioSession("ambient"); }, 250);
-      };
-      speechSynthesis.speak(u);
-    }, 300);
+  // parts: clip names, spoken one after another, e.g. ["work", "round", "3", "of", "8"]
+  say(parts) {
+    if (!settings.voice) return;
+    const ctx = sound.ctx; if (!ctx) return;
+    this.stop();
+    if (ctx.state !== "running") ctx.resume();
+    let t = ctx.currentTime + 0.35; // let the tone ring first
+    for (const p of parts) {
+      const clip = this.clips[String(p)]; if (!clip) continue;
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = clip.buf; g.gain.value = 1.0;
+      src.connect(g).connect(ctx.destination);
+      src.start(t, clip.start, clip.dur);
+      this.playing.push(src);
+      t += clip.dur + 0.07; // short natural gap between words
+    }
   },
-  stop() { clearTimeout(this.timer); if (this.ok()) speechSynthesis.cancel(); setAudioSession("ambient"); },
+  stop() { for (const s of this.playing) { try { s.stop(); } catch {} } this.playing = []; },
 };
+voice.load();
 
 /* ---------------- Keep screen awake ---------------- */
 let wakeLock = null;
@@ -500,16 +524,16 @@ function tick() {
 
 function announce(s) {
   const c = w.cfg;
-  if (s.kind === "countdown") { sound.play("getReady"); voice.say("Get ready"); }
+  if (s.kind === "countdown") { sound.play("getReady"); voice.say(["get_ready"]); }
   else if (s.kind === "work") {
     sound.play("work");
-    const parts = ["Work"];
-    if (c.cycles > 1 && s.round === 1) parts.push(s.cycle === c.cycles ? "Last cycle" : `Cycle ${s.cycle} of ${c.cycles}`);
-    if (c.rounds > 1) parts.push(s.round === c.rounds ? "Last round" : `Round ${s.round} of ${c.rounds}`);
-    voice.say(parts.join(". "));
+    const parts = ["work"];
+    if (c.cycles > 1 && s.round === 1) parts.push(...(s.cycle === c.cycles ? ["last_cycle"] : ["cycle", s.cycle, "of", c.cycles]));
+    if (c.rounds > 1) parts.push(...(s.round === c.rounds ? ["last_round"] : ["round", s.round, "of", c.rounds]));
+    voice.say(parts);
   }
-  else if (s.kind === "rest") { sound.play("rest"); voice.say("Rest"); }
-  else if (s.kind === "cycleRest") { sound.play("cycleRest"); voice.say(`Cycle ${s.cycle} complete. Rest`); }
+  else if (s.kind === "rest") { sound.play("rest"); voice.say(["rest"]); }
+  else if (s.kind === "cycleRest") { sound.play("cycleRest"); voice.say(["cycle", s.cycle, "complete", "rest"]); }
 }
 
 function togglePause() {
@@ -517,11 +541,11 @@ function togglePause() {
   if (w.paused) {
     w.end = Date.now() + w.pausedRemaining * 1000;
     w.paused = false;
-    voice.say("Resume");
+    voice.say(["resume"]);
   } else {
     w.pausedRemaining = Math.max(0, (w.end - Date.now()) / 1000);
     w.paused = true;
-    voice.say("Paused");
+    voice.say(["paused"]);
   }
   render();
 }
@@ -540,7 +564,7 @@ function finish() {
   clearInterval(w.interval);
   w.finished = true; w.paused = false;
   sound.play("finish");
-  voice.say("Workout complete. Great job!");
+  voice.say(["workout_complete"]);
   const run = document.getElementById("run");
   run.dataset.kind = "done"; run.classList.remove("paused");
   document.getElementById("runView").hidden = true;
@@ -908,7 +932,7 @@ function confirmEnd() {
 }
 
 /* ---------------- Wiring ---------------- */
-$("startBtn").addEventListener("click", () => { sound.unlock(); voice.prime(); startWorkout(); });
+$("startBtn").addEventListener("click", () => { sound.unlock(); startWorkout(); });
 $("playBtn").addEventListener("click", () => { sound.unlock(); togglePause(); });
 $("ring").addEventListener("click", () => { sound.unlock(); togglePause(); });
 $("skipBtn").addEventListener("click", skipForward);

@@ -1,6 +1,6 @@
 // Offline support: the app opens instantly from the phone's cache (no signal needed),
 // and quietly fetches any update in the background for next time.
-const CACHE = "interval-timer-v2";
+const CACHE = "interval-timer-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const ASSETS = [
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
+  "./voice.json",
 ];
 
 self.addEventListener("install", event => {
